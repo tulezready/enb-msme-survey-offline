@@ -766,6 +766,14 @@ body.dir-open{overflow:hidden;}
 .merge-reason input{display:block; width:100%; margin-top:4px; border:1px solid var(--border); border-radius:var(--radius); padding:10px; background:var(--surface); color:var(--text); font-size:14px;}
 .rpt .rpt-merge{margin-top:4px; border:1px solid #1F5E46; color:#1F5E46; background:#fff; border-radius:5px; padding:2px 9px; font-size:11px; font-weight:bold; cursor:pointer;}
 .rpt .rpt-merge:hover{background:#1F5E46; color:#fff;}
+.llg-code-dlg{position:fixed; inset:0; background:rgba(0,0,0,.5); display:flex; align-items:center; justify-content:center; z-index:1000; padding:16px;}
+.llg-code-dlg[hidden]{display:none;}
+.llg-code-box{background:var(--surface); border-radius:var(--radius); padding:20px; max-width:380px; width:100%;}
+.llg-code-box h3{margin:0 0 4px; color:var(--primary-dark);}
+.llg-code-value{font-family:var(--font-mono); font-size:28px; font-weight:700; letter-spacing:.08em; text-align:center; padding:14px; margin:10px 0; background:var(--surface-2); border:1px dashed var(--border); border-radius:8px; user-select:all;}
+.llg-login-row .v{display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end;}
+.llg-status{font-size:11px; color:var(--text-muted);}
+.llg-status.off{color:var(--danger);}
 </style>
 </head>
 <body data-role="hq">
@@ -932,6 +940,25 @@ body.dir-open{overflow:hidden;}
       </div>
       <div class="lock-error" id="link-account-error"></div>
       <button class="btn btn-primary btn-full" id="btn-link-account">Link Account</button>
+    </div>
+  </div>
+
+  <div class="section-title">LLG Logins</div>
+  <div class="card">
+    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Each LLG signs in to upload with its own code. A login can only add and update its own LLG's records. Codes are shown once &mdash; write them down and give them to the BDO in person.</p>
+    <div id="llg-logins-list"></div>
+  </div>
+
+  <div id="llg-code-dlg" class="llg-code-dlg" hidden role="dialog" aria-modal="true" aria-labelledby="llg-code-title">
+    <div class="llg-code-box">
+      <h3 id="llg-code-title">Sign-in code</h3>
+      <p id="llg-code-llg" class="hint"></p>
+      <div id="llg-code-value" class="llg-code-value"></div>
+      <p class="hint">This code is shown only once. Give it to the BDO in person or by phone call &mdash; not in a group chat. If it is lost, reset it to issue a new one.</p>
+      <div style="display:flex; gap:8px; margin-top:12px;">
+        <button class="btn btn-outline" id="llg-code-copy" type="button">Copy</button>
+        <button class="btn btn-primary" id="llg-code-close" type="button" style="flex:1;">I've written it down</button>
+      </div>
     </div>
   </div>
 

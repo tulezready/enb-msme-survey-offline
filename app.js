@@ -2762,6 +2762,7 @@ async function renderTransfer() {
   const emailEl = $('#account-email');
   if (emailEl) emailEl.textContent = user ? user.email : '—';
   renderDistrictAccountsList();
+  renderLlgLoginsList();
 }
 
 async function renderDistrictAccountsList() {
@@ -2826,6 +2827,95 @@ $('#btn-link-account').addEventListener('click', async () => {
     btn.textContent = 'Link Account';
   }
 });
+
+/* ------------------------------ LLG logins ------------------------------
+   One sign-in per LLG. Created, reset and disabled through the
+   manage-llg-login server function, which only HQ staff can use. Codes
+   are returned once and never stored here. */
+function llgLoginWhen(ts) {
+  if (!ts) return 'never';
+  try { return new Date(ts).toLocaleString('en-AU', { timeZone: 'Pacific/Port_Moresby', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { return ts; }
+}
+function showLlgCode(llg, code) {
+  const dlg = $('#llg-code-dlg');
+  $('#llg-code-llg').textContent = llg;
+  $('#llg-code-value').textContent = code;
+  dlg.hidden = false;
+  const close = () => { $('#llg-code-value').textContent = ''; dlg.hidden = true; };
+  $('#llg-code-close').onclick = close;
+  $('#llg-code-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast('Code copied'); } catch (e) { toast('Copy not available — write it down'); }
+  };
+}
+async function manageLlgLogin(action, llg) {
+  const { data, error } = await sb.functions.invoke('manage-llg-login', { body: { action, llg } });
+  if (error) {
+    let msg = error.message || 'Request failed';
+    try { const body = await error.context.json(); if (body && body.error) msg = body.error; } catch (e) {}
+    throw new Error(msg);
+  }
+  return data;
+}
+async function renderLlgLoginsList() {
+  const listEl = $('#llg-logins-list');
+  if (!listEl) return;
+  listEl.innerHTML = skeletonRows(3);
+  let rows;
+  try {
+    const { data, error } = await sb.rpc('list_llg_logins');
+    if (error) throw error;
+    rows = data || [];
+  } catch (e) {
+    console.error('Failed to load LLG logins:', e);
+    listEl.innerHTML = `<p style="font-size:13px; color:var(--danger);">Could not load — check your connection.</p>`;
+    return;
+  }
+  const byLlg = {};
+  rows.forEach(r => { byLlg[r.llg] = r; });
+  const made = rows.length;
+  let html = `<p class="hint" style="margin-bottom:8px;">${made} of 23 LLGs have a login.</p>`;
+  Object.keys(LLG_BY_DISTRICT).forEach(d => {
+    html += `<div style="font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.05em; color:var(--text-muted); margin:12px 0 4px;">${esc(d)}</div>`;
+    LLG_BY_DISTRICT[d].forEach(llg => {
+      const r = byLlg[llg];
+      let status, buttons;
+      if (!r) {
+        status = '<span class="llg-status">No login yet</span>';
+        buttons = `<button class="btn btn-primary btn-sm" data-llg-act="create" data-llg="${esc(llg)}">Create</button>`;
+      } else if (r.disabled) {
+        status = '<span class="llg-status off">Disabled</span>';
+        buttons = `<button class="btn btn-outline btn-sm" data-llg-act="enable" data-llg="${esc(llg)}">Enable</button>`;
+      } else {
+        status = `<span class="llg-status">Last signed in: ${esc(llgLoginWhen(r.last_sign_in))}</span>`;
+        buttons = `<button class="btn btn-outline btn-sm" data-llg-act="reset" data-llg="${esc(llg)}">Reset code</button>` +
+                  `<button class="btn btn-outline btn-sm" data-llg-act="disable" data-llg="${esc(llg)}">Disable</button>`;
+      }
+      html += `<div class="review-line llg-login-row"><span class="k">${esc(llg)}<br>${status}</span><span class="v">${buttons}</span></div>`;
+    });
+  });
+  listEl.innerHTML = html;
+  $all('[data-llg-act]', listEl).forEach(btn => btn.addEventListener('click', async () => {
+    const act = btn.dataset.llgAct, llg = btn.dataset.llg;
+    const ask = {
+      create: `Create a sign-in for ${llg}? You'll see its code once.`,
+      reset: `Issue a new code for ${llg}? The old code stops working and every device for this LLG will need to sign in again with the new one.`,
+      disable: `Disable ${llg}'s sign-in? Its devices are signed out and can't upload until it is enabled again. Records already on the devices are kept.`,
+      enable: `Enable ${llg}'s sign-in again? Reset the code afterwards if the old one may have been shared.`
+    }[act];
+    if (!confirm(ask)) return;
+    btn.disabled = true;
+    try {
+      const res = await manageLlgLogin(act, llg);
+      if (res && res.code) showLlgCode(llg, res.code);
+      else toast(act === 'disable' ? `${llg} disabled` : `${llg} enabled`);
+      renderLlgLoginsList();
+    } catch (e) {
+      console.error('LLG login action failed:', e);
+      toast(e.message || 'Could not complete — check your connection');
+      btn.disabled = false;
+    }
+  }));
+}
 async function loadDeletedRecords() {
   if (loadDeletedRecords._resetPage !== false) loadDeletedRecords._page = 1;
   loadDeletedRecords._resetPage = true;
@@ -3647,6 +3737,17 @@ function resetInactivityTimer() {
 ['click', 'keydown', 'touchstart', 'scroll'].forEach(evt => document.addEventListener(evt, resetInactivityTimer, { passive: true }));
 
 async function finishLogin() {
+  // Only accounts on the HQ staff list may use this app. District and LLG
+  // logins are turned away here, and the database refuses them anyway.
+  try {
+    const { data: isHq, error: hqErr } = await sb.rpc('is_hq_admin');
+    if (!hqErr && isHq !== true) {
+      await sb.auth.signOut().catch(() => {});
+      renderLoginForm();
+      showLoginError('This account does not have HQ access. District staff use the District app; LLGs use the LLG app.');
+      return;
+    }
+  } catch (e) { console.warn('Could not confirm HQ access:', e); }
   recordsCache = []; // no longer preloaded in full - Dashboard, Records, and Summary each fetch what they need
   $('#lock-screen').hidden = true;
   document.body.classList.remove('locked');
