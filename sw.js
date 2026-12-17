@@ -1,4 +1,4 @@
-const CACHE_NAME = 'msme-survey-hq-v96';
+const CACHE_NAME = 'msme-survey-hq-v97';
 const APP_SHELL = [
   './index.html',
   './app.js',

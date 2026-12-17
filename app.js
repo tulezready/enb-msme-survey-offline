@@ -2763,6 +2763,7 @@ async function renderTransfer() {
   if (emailEl) emailEl.textContent = user ? user.email : '—';
   renderDistrictAccountsList();
   renderLlgLoginsList();
+  renderLlgDownloadRequests();
 }
 
 async function renderDistrictAccountsList() {
@@ -2914,6 +2915,62 @@ async function renderLlgLoginsList() {
       toast(e.message || 'Could not complete — check your connection');
       btn.disabled = false;
     }
+  }));
+}
+
+/* ------------------------ LLG download requests ------------------------
+   An LLG login can ask to pull its own LLG's records back down from HQ
+   (a replacement laptop, say). The database refuses the download until
+   someone on the HQ staff list approves it here; the approval lasts 24
+   hours and only ever covers that one LLG. */
+async function renderLlgDownloadRequests() {
+  const el = $('#llg-download-requests');
+  if (!el) return;
+  el.innerHTML = skeletonRows(2);
+  let rows;
+  try {
+    const { data, error } = await sb.rpc('list_llg_download_requests');
+    if (error) throw error;
+    rows = data || [];
+  } catch (e) {
+    console.error('Failed to load download requests:', e);
+    el.innerHTML = `<p style="font-size:13px; color:var(--danger);">Could not load — check your connection.</p>`;
+    return;
+  }
+  if (!rows.length) { el.innerHTML = '<p class="hint">No requests in the last 14 days.</p>'; return; }
+  const label = { pending: 'Waiting for approval', approved: 'Approved', denied: 'Refused', used: 'Downloaded', expired: 'Approval expired' };
+  el.innerHTML = rows.map(r => {
+    const when = llgLoginWhen(r.requested_at);
+    let right;
+    if (r.status === 'pending') {
+      right = `<button class="btn btn-primary btn-sm" data-dl-act="approve" data-dl-id="${esc(r.id)}" data-dl-llg="${esc(r.llg)}" data-dl-n="${r.llg_records}">Approve</button>` +
+              `<button class="btn btn-outline btn-sm" data-dl-act="deny" data-dl-id="${esc(r.id)}" data-dl-llg="${esc(r.llg)}">Refuse</button>`;
+    } else {
+      let extra = '';
+      if (r.status === 'approved' && r.expires_at) extra = ` until ${esc(llgLoginWhen(r.expires_at))}`;
+      if (r.status === 'used' && r.records_sent != null) extra = ` · ${Number(r.records_sent).toLocaleString()} records`;
+      right = `<span class="llg-status${r.status === 'denied' ? ' off' : ''}">${label[r.status] || esc(r.status)}${extra}</span>`;
+    }
+    const note = r.note ? `<br><span class="llg-status">“${esc(r.note)}”</span>` : '';
+    return `<div class="review-line llg-login-row"><span class="k">${esc(r.llg)}<br><span class="llg-status">Asked ${esc(when)} · ${Number(r.llg_records).toLocaleString()} records at HQ</span>${note}</span><span class="v">${right}</span></div>`;
+  }).join('');
+  $all('[data-dl-act]', el).forEach(btn => btn.addEventListener('click', async () => {
+    const approve = btn.dataset.dlAct === 'approve';
+    const llg = btn.dataset.dlLlg;
+    const msg = approve
+      ? `Approve ${llg} to download its ${Number(btn.dataset.dlN).toLocaleString()} records from HQ? The approval lasts 24 hours and covers ${llg} only. Only approve if you know why they need it.`
+      : `Refuse ${llg}'s download request?`;
+    if (!confirm(msg)) return;
+    btn.disabled = true;
+    try {
+      const { error } = await sb.rpc('decide_llg_download', { p_id: btn.dataset.dlId, p_approve: approve });
+      if (error) throw error;
+      toast(approve ? `${llg} approved for 24 hours` : `${llg} refused`);
+    } catch (e) {
+      console.error('Decision failed:', e);
+      toast(e.message || 'Could not save — check your connection');
+    }
+    renderLlgDownloadRequests();
   }));
 }
 async function loadDeletedRecords() {
