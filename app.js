@@ -37,7 +37,7 @@ const LLG_BY_DISTRICT = {
 // (29 Oct 2026). Used only to show survey progress: records collected ÷ these totals.
 // Update here if the Division revises a figure.
 const LLG_HOUSEHOLDS = {
-  'Central Gazelle Rural': 10574, 'Inland Baining Rural': 5892, 'Lassul Baining Rural': 1959, 'Open Bay Rural': 1013,
+  'Central Gazelle Rural': 4972, /* LLG's own house-to-house count, Sept 2026 (was 10,574); review after follow-up of missed places */ 'Inland Baining Rural': 5892, 'Lassul Baining Rural': 1959, 'Open Bay Rural': 1013,
   'Livuan Rural': 3709, 'Reimber Rural': 3401, 'Toma Rural': 3707, 'Vunadidir Rural': 3172,
   'Bitapaka Rural': 3841, 'Duke of York Rural': 3426, 'Kokopo-Vunamami Urban': 5322, 'Raluana Rural': 2960,
   'Central Pomio Rural': 1979, 'Inland Pomio Rural': 1950, 'East Pomio Rural': 1472, 'Melkoi Rural': 2629,
